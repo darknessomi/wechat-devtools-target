@@ -72,3 +72,7 @@ export { MiniProgramWebSocket as WebSocket };
 ## 验证与分发
 
 运行 `npm test` 验证版本映射、缓存分组与补丁生成，运行 `npm pack` 得到可直接安装的包。CLI 无运行时 npm 依赖，使用者从微信官方渠道安装开发者工具。 [第三方声明](THIRD_PARTY_NOTICES.md)
+
+## 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。兼容表的来源及许可见 [第三方声明](THIRD_PARTY_NOTICES.md)。
