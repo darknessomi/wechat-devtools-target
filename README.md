@@ -2,7 +2,13 @@
 
 按最低基础库版本切换微信开发者工具内置 Babel 的编译目标。可在已安装的工具上开启、关闭或恢复，编译、预览和上传继续使用微信开发者工具。
 
-兼容目标取自微信官方的 `miniprogram-compat`。输入 `3.0.0` 时，CLI 选取兼容表里不高于它的最近档位 `2.30.0`，得到 Chrome 86 / iOS 13。输入超过表中最新档位时，CLI 会提示所用档位，并保留该档的全部目标。 [微信官方 miniprogram-compat 仓库](https://github.com/wechat-miniprogram/miniprogram-compat) · [固定数据快照](https://github.com/wechat-miniprogram/miniprogram-compat/blob/589dcc8a74ad0d84c4300f034a183e14ed2cdfd3/data/browserslist.json)
+## 为什么需要这个补丁
+
+微信公众平台设置的最低基础库版本规定了小程序的运行要求。macOS 微信开发者工具 Nightly `2.02.2612042` 的 Babel 增强编译固定使用 **Chrome 53 / iOS 8**。后台把最低基础库设置为 `3.0.0` 时，工具也会用这组旧目标编译。 [原版编译目标](targets.cjs#L4)
+
+为了兼容这些旧引擎，Babel 会降级转换更多现代 JavaScript 语法。转换时生成的辅助函数和包装代码会增加 JavaScript 体积，影响主包和分包大小。 [Babel 编译目标说明](https://babeljs.io/docs/babel-preset-env) · [实际打包结果](#一次实际打包结果)
+
+补丁根据你传入的最低基础库版本选择 Babel 目标，让编译器保留该运行环境已支持的语法。兼容目标取自微信官方的 `miniprogram-compat`。输入 `3.0.0` 时，CLI 选取兼容表里不高于它的最近档位 `2.30.0`，得到 **Chrome 86 / iOS 13**。输入超过表中最新档位时，CLI 会提示所用档位，并保留该档的全部目标。 [微信官方 miniprogram-compat 仓库](https://github.com/wechat-miniprogram/miniprogram-compat) · [固定数据快照](https://github.com/wechat-miniprogram/miniprogram-compat/blob/589dcc8a74ad0d84c4300f034a183e14ed2cdfd3/data/browserslist.json)
 
 ## 工具栏效果
 
