@@ -1,0 +1,75 @@
+# 微信开发者工具 Target 编译补丁
+
+按最低基础库版本切换微信开发者工具内置 Babel 的编译目标。可在已安装的工具上开启、关闭或恢复，编译、预览和上传继续使用微信开发者工具。
+
+兼容目标取自微信官方的 `miniprogram-compat`。输入 `3.0.0` 时，CLI 选取兼容表里不高于它的最近档位 `2.30.0`，得到 Chrome 86 / iOS 13。输入超过表中最新档位时，CLI 会提示所用档位，并保留该档的全部目标。 [微信官方 miniprogram-compat 仓库](https://github.com/wechat-miniprogram/miniprogram-compat) · [固定数据快照](https://github.com/wechat-miniprogram/miniprogram-compat/blob/589dcc8a74ad0d84c4300f034a183e14ed2cdfd3/data/browserslist.json)
+
+## 工具栏效果
+
+**开启**后，上传按钮旁显示最低基础库版本，悬停可查看实际编译目标。
+
+![微信开发者工具工具栏显示 Target 开启，最低基础库 3.0.0](docs/assets/target-enabled.png)
+
+**关闭**后，工具使用原始编译目标，工具栏显示 `Target 关闭`。
+
+![微信开发者工具工具栏显示 Target 关闭](docs/assets/target-disabled.png)
+
+## 安装与切换
+
+支持 macOS 微信开发者工具 Nightly **2.02.2612042**，需要 Node.js 22 或以上版本。在仓库根目录打包并安装：
+
+```sh
+npm pack
+npm install -g ./wechat-devtools-target-0.2.0.tgz
+```
+
+运行 `enable`、`disable` 或 `restore` 前，先用 ⌘Q 退出微信开发者工具。当前账号需能写入应用目录。
+
+```sh
+wechat-devtools-target target 3.0.0
+wechat-devtools-target enable --min-lib-version 3.0.0
+wechat-devtools-target status
+wechat-devtools-target disable
+wechat-devtools-target restore
+```
+
+默认处理 `/Applications/wechatwebdevtools.app`。如安装位置不同，传 `--app <应用路径>`。脚本首次切换时，将原始 ASAR 备份到工具用户数据目录的 `TargetOptimization/2.02.2612042/` 下，并在终端打印完整路径。更新 CLI 或微信开发者工具前，先用当前版本执行 `restore`，逐字节恢复原始 ASAR 并移除状态标识。
+
+## 编译、预览和上传
+
+1. 保留项目配置中的 `es6: true`、`enhance: true`、`disableSWC: true` 和 `swc: false`。界面里的「将 JS 编译成 ES5」仍用于启用 Babel 增强编译，实际目标由补丁传给 Babel。保留项目已有的 TypeScript、Less 等插件。 [微信项目配置文档](https://developers.weixin.qq.com/miniprogram/dev/devtools/projectconfig.html)
+2. 重开微信开发者工具并编译，在模拟器确认首页与相关页面正常渲染。默认路径下的工具已登录、项目窗口已打开时，也可以运行 `wechat-devtools-target compile /absolute/path/to/miniprogram` 来触发内置编译。
+3. 通过「预览」生成二维码，按项目原有流程上传开发版。工具栏显示的是传给 `enable` 的本地最低版本。上传前，在微信管理后台核对线上最低基础库大于或等于它。
+
+脚本校验工具版本、原始编译目标和 ASAR 备份，替换三个平台的增强编译目标入口。相同目标复用编译缓存，不同目标分别保存。 [编译补丁](patch-archive.cjs) · [工具栏状态](interface-patch.cjs)
+
+## 启动时出现 WebSocket 重复声明
+
+已有项目启用补丁后曾报 `Identifier 'WebSocket' has already been declared`，随后报 `module 'app.js' is not defined`。检查生成代码发现，微信模块包装器有 `WebSocket` 形参，Babel 保留了模块内同名的顶层类。同一函数作用域中的重名导致脚本加载失败。
+
+将类的内部名称改为 `MiniProgramWebSocket`，并用原名导出，已有调用可以继续使用：
+
+```ts
+class MiniProgramWebSocket {
+  // 原有实现
+}
+
+export { MiniProgramWebSocket as WebSocket };
+```
+
+遇到同类报错时，对照生成代码的包装器形参与模块顶层声明，改名后重新编译并检查入口是否加载。
+
+## 一次实际打包结果
+
+下表来自同一小程序的两次历史上传。本次用 `3.0.0` 选择编译目标，模拟器基础库为 `3.18.2`，后台显示的线上最低基础库为 `3.1.0`。当时验证了桌面启动、二维码生成和开发版上传。
+
+| 项目 | 此前上传 | 启用后上传 | 减少 | 降幅 |
+| --- | ---: | ---: | ---: | ---: |
+| 总包 | 5,006 KB | 4,478 KB | 528 KB | 10.5% |
+| 主包 | 1,949.0 KB | 1,670.1 KB | 278.9 KB | 14.3% |
+
+两次上传未固定源码提交与打包配置。要量化补丁本身的收益，需用同一提交和同一打包配置分别编译一次。
+
+## 验证与分发
+
+运行 `npm test` 验证版本映射、缓存分组与补丁生成，运行 `npm pack` 得到可直接安装的包。CLI 无运行时 npm 依赖，使用者从微信官方渠道安装开发者工具。 [第三方声明](THIRD_PARTY_NOTICES.md)

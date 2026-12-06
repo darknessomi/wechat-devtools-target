@@ -1,0 +1,24 @@
+{
+  "name": "wechat-devtools-target",
+  "version": "0.2.0",
+  "private": true,
+  "description": "按最低基础库版本切换微信开发者工具内置 Babel 编译目标的本地 CLI",
+  "bin": {
+    "wechat-devtools-target": "./cli.cjs"
+  },
+  "files": [
+    "cli.cjs",
+    "patch-archive.cjs",
+    "interface-patch.cjs",
+    "targets.cjs",
+    "browserslist.json",
+    "THIRD_PARTY_NOTICES.md",
+    "docs/assets/*.png"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
