@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Check version and run tests
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            printf 'Expected tag v%s, got %s\n' "$version" "$GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          npm test
+
+      - name: Pack and verify installation
+        id: package
+        run: |
+          filename=$(npm pack --offline --pack-destination "$RUNNER_TEMP")
+          package="$RUNNER_TEMP/$filename"
+          install_dir="$RUNNER_TEMP/release-install"
+          npm install --offline --no-audit --no-fund --prefix "$install_dir" "$package"
+          "$install_dir/node_modules/.bin/wechat-devtools-target" target 3.0.0
+          printf 'path=%s\n' "$package" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_PATH: ${{ steps.package.outputs.path }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$PACKAGE_PATH" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$GITHUB_REF_NAME"

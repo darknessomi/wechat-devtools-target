@@ -16,10 +16,10 @@
 
 ## 安装与切换
 
-支持 macOS 微信开发者工具 Nightly **2.02.2612042**，需要 Node.js 22 或以上版本。在仓库根目录打包并安装：
+支持 macOS 微信开发者工具 Nightly **2.02.2612042**，需要 Node.js 22 或以上版本。可下载安装包，或用下面的命令下载安装。 [下载 v0.2.0 安装包](https://github.com/darknessomi/wechat-devtools-target/releases/download/v0.2.0/wechat-devtools-target-0.2.0.tgz)
 
 ```sh
-npm pack
+curl -fLO https://github.com/darknessomi/wechat-devtools-target/releases/download/v0.2.0/wechat-devtools-target-0.2.0.tgz
 npm install -g ./wechat-devtools-target-0.2.0.tgz
 ```
 
@@ -71,7 +71,7 @@ export { MiniProgramWebSocket as WebSocket };
 
 ## 验证与分发
 
-运行 `npm test` 验证版本映射、缓存分组与补丁生成，运行 `npm pack` 得到可直接安装的包。CLI 无运行时 npm 依赖，使用者从微信官方渠道安装开发者工具。 [第三方声明](THIRD_PARTY_NOTICES.md)
+在源码仓库运行 `npm test` 可验证版本映射、缓存分组与补丁生成，运行 `npm pack` 可在本地生成安装包。GitHub Actions 在推送版本标签后测试、打包并验证安装，再将 `.tgz` 附加到对应的 Release。 [发布工作流](.github/workflows/release.yml)
 
 ## 许可证
 
