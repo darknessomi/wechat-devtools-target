@@ -20,15 +20,15 @@ Reduce WeChat Mini Program bundle size by adjusting the built-in Babel targets i
 
 ## 安装与切换
 
-从 v0.3.1 起，补丁接受版本号大于 `2.02.2608040` 的 macOS 微信开发者工具。安装需要 Node.js 22 或以上版本。[微信开发者工具官方下载](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)
+补丁支持版本号大于 `2.02.2608040` 的 macOS 微信开发者工具，需要 Node.js 22 或以上版本。[微信开发者工具官方下载](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)
 
-下载 v0.3.1 安装包后，在下载目录运行以下命令。已安装旧版 CLI 的用户也可用同一条命令升级。[下载 v0.3.1 安装包](https://github.com/darknessomi/wechat-devtools-target/releases/download/v0.3.1/wechat-devtools-target-0.3.1.tgz)
+下载 v0.3.1 安装包后，在下载目录运行以下命令。[下载 v0.3.1 安装包](https://github.com/darknessomi/wechat-devtools-target/releases/download/v0.3.1/wechat-devtools-target-0.3.1.tgz)
 
 ```sh
 npm install -g ./wechat-devtools-target-0.3.1.tgz
 ```
 
-从 v0.3.1 源码安装时，先在仓库根目录运行 `npm pack`，再运行上面的安装命令。
+从源码安装时，先在仓库根目录运行 `npm pack`，再运行上面的安装命令。
 
 首次通过命令行安装补丁，之后可在工具栏切换。运行 `enable`、`disable` 或 `restore` 前，先用 ⌘Q 退出微信开发者工具。当前账号需能写入应用目录。已启用旧版补丁时，重新运行 `enable` 或 `disable` 即可升级。
 
