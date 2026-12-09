@@ -1,6 +1,10 @@
 # 微信开发者工具 Target 编译补丁
 
-按最低基础库版本切换微信开发者工具内置 Babel 的编译目标。可在已安装的工具上开启、关闭或恢复，编译、预览和上传继续使用微信开发者工具。
+用于微信小程序主包瘦身。补丁根据小程序的最低基础库版本调整微信开发者工具内置 Babel 的编译目标，减少不必要的 JavaScript 转译。编译、预览和上传继续使用微信开发者工具，也可以关闭补丁或恢复原始文件。
+
+支持 macOS 微信开发者工具 Nightly `2.02.2612042` 和 `2.02.2612082`。同一小程序的两次历史上传中，主包从 1,949.0 KB 降至 1,670.1 KB，减少 14.3%。[查看打包记录](#一次实际打包结果)
+
+Reduce WeChat Mini Program bundle size by adjusting the built-in Babel targets in WeChat DevTools to match the minimum supported base library version.
 
 ## 为什么需要这个补丁
 
