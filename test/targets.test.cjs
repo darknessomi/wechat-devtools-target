@@ -1,9 +1,11 @@
 const assert = require('node:assert/strict');
+const {EventEmitter} = require('node:events');
 const {mkdtempSync, readFileSync, rmSync, writeFileSync} = require('node:fs');
 const {tmpdir} = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const {getArchiveState, patchArchive, supportedVersion} = require('../patch-archive.cjs');
+const vm = require('node:vm');
+const {getArchiveState, patchArchive, supportedVersions} = require('../patch-archive.cjs');
 const {prepareInterface, projectHtml, readInterface} = require('../interface-patch.cjs');
 const {cacheName, resolveTargets, sameTargets, stockTargets, targetExpression} = require('../targets.cjs');
 
@@ -40,6 +42,74 @@ test('界面标记区分开启、关闭和原版归档，变更限定在界面�
   }
 });
 
+test('新版界面保存匹配到的档位，开启和关闭都注入切换入口', () => {
+  const html = '<html><body></body></html>';
+  const launcher = {node: '/usr/local/bin/node', script: '/tmp/restart.cjs', userDataDirectory: '/tmp/data'};
+  for (const preset of [resolveTargets('3.3.0').matchedVersion, null]) {
+    const ui = {preset, launcher};
+    const edits = new Map(prepareInterface(ui, 'Chrome 86 / iOS 13'));
+    assert.deepEqual(readInterface(edits.get(projectHtml)(html)), ui);
+    const main = edits.get('js/electron/main.js')('');
+    assert.match(main, /"version":"2\.30\.0","label":"2\.30\.0 · Chrome 86 \/ iOS 13"/);
+    assert.match(main, /"version":"3\.6\.0","label":"3\.6\.0 · Chrome 86 \/ iOS 14"/);
+    assert.match(main, /"version":null,"label":"关闭 · Chrome 53 \/ iOS 8"/);
+    assert.doesNotMatch(main, /"3\.3\.0"/);
+  }
+});
+
+test('原生菜单启动切换进程后调用开发者工具的退出服务', () => {
+  const appPath = '/Applications/wechatwebdevtools.app';
+  const archive = `${appPath}/Contents/Resources/app.asar`;
+  const launcher = {node: '/usr/local/bin/node', script: '/tmp/restart.cjs', userDataDirectory: '/tmp/data'};
+  const edits = new Map(prepareInterface({preset: '2.30.0', launcher}, 'Chrome 86 / iOS 13'));
+  const main = edits.get('js/electron/main.js')('');
+  const ipcMain = new EventEmitter();
+  const worker = new EventEmitter();
+  const actions = [];
+  const appServiceId = Symbol('IAppService');
+  let items;
+  worker.unref = () => actions.push('unref');
+  const modules = {
+    'electron/main': {
+      app: {getAppPath: () => archive},
+      BrowserWindow: {fromWebContents: () => ({})},
+      ipcMain,
+      Menu: {buildFromTemplate: (template) => ({popup: () => { items = template; }})},
+    },
+    'node:child_process': {
+      spawn: (command, args) => {
+        assert.equal(command, launcher.node);
+        assert.deepEqual(Array.from(args), [launcher.script, '42', appPath, launcher.userDataDirectory, '3.6.0']);
+        actions.push('spawn');
+        return worker;
+      },
+    },
+    'node:fs': {accessSync() {}, constants: {X_OK: 1, R_OK: 2}},
+    '../../js/9eee66f818065fa6881814a83bcfe0cf.js': {
+      default: (id) => {
+        assert.equal(id, appServiceId);
+        return {quit: () => actions.push('quit')};
+      },
+    },
+    '../../js/b7722ded9619c39fa9e695c5470334fc.js': {IAppService: appServiceId},
+  };
+  vm.runInNewContext(main, {
+    URL,
+    process: {resourcesPath: `${appPath}/Contents/Resources`, pid: 42},
+    require: (name) => modules[name] ?? require(name),
+  });
+  const senderFrame = {url: `file://${archive}/${projectHtml}?devid=s0`};
+  ipcMain.emit('wechat-devtools-target:open-menu', {senderFrame, sender: {mainFrame: senderFrame}});
+  const selected = items.find((item) => item.checked);
+  assert.match(selected.label, /^2\.30\.0 /);
+  selected.click();
+  assert.deepEqual(actions, []);
+  items.find((item) => item.label.startsWith('3.6.0 ')).click();
+  assert.deepEqual(actions, ['spawn']);
+  worker.emit('spawn');
+  assert.deepEqual(actions, ['spawn', 'unref', 'quit']);
+});
+
 function createFixture(archive) {
   const header = {files: {}};
   const parts = [];
@@ -51,7 +121,7 @@ function createFixture(archive) {
   ];
   let offset = 0;
   for (const [name, data] of [
-    ['package.json', JSON.stringify({version: supportedVersion})],
+    ['package.json', JSON.stringify({version: supportedVersions.at(-1)})],
     ...paths.map((name) => [name, `({${targetExpression(stockTargets)}});`]),
     ['untouched.txt', 'leave-as-is'],
   ]) {

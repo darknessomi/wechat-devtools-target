@@ -12,24 +12,18 @@
 
 ## 工具栏效果
 
-**开启**后，上传按钮旁显示最低基础库版本，悬停可查看实际编译目标。
-
-![微信开发者工具工具栏显示 Target 开启，最低基础库 3.0.0](docs/assets/target-enabled.png)
-
-**关闭**后，工具使用原始编译目标，工具栏显示 `Target 关闭`。
-
-![微信开发者工具工具栏显示 Target 关闭](docs/assets/target-disabled.png)
+上传按钮旁显示当前兼容档位，例如 `Target 2.30.0`。悬停可查看实际 Babel 编译目标。点击 Target 按钮可从兼容表的固定档位中选择，也可选择「关闭」恢复工具原始编译目标。选择不同档位后，开发者工具会退出、应用切换并重新打开。此设置对同一开发者工具安装中的小程序项目生效。
 
 ## 安装与切换
 
-支持 macOS 微信开发者工具 Nightly **2.02.2612042**，需要 Node.js 22 或以上版本。可下载安装包，或用下面的命令下载安装。 [下载 v0.2.0 安装包](https://github.com/darknessomi/wechat-devtools-target/releases/download/v0.2.0/wechat-devtools-target-0.2.0.tgz)
+支持 macOS 微信开发者工具 Nightly **2.02.2612042** 和 **2.02.2612082**，需要 Node.js 22 或以上版本。在源码目录打包并安装。
 
 ```sh
-curl -fLO https://github.com/darknessomi/wechat-devtools-target/releases/download/v0.2.0/wechat-devtools-target-0.2.0.tgz
-npm install -g ./wechat-devtools-target-0.2.0.tgz
+npm pack
+npm install -g ./wechat-devtools-target-0.3.0.tgz
 ```
 
-运行 `enable`、`disable` 或 `restore` 前，先用 ⌘Q 退出微信开发者工具。当前账号需能写入应用目录。
+首次通过命令行安装补丁，之后可在工具栏切换。运行 `enable`、`disable` 或 `restore` 前，先用 ⌘Q 退出微信开发者工具。当前账号需能写入应用目录。已启用旧版补丁时，重新运行 `enable` 或 `disable` 即可升级。
 
 ```sh
 wechat-devtools-target target 3.0.0
@@ -39,13 +33,13 @@ wechat-devtools-target disable
 wechat-devtools-target restore
 ```
 
-默认处理 `/Applications/wechatwebdevtools.app`。如安装位置不同，传 `--app <应用路径>`。脚本首次切换时，将原始 ASAR 备份到工具用户数据目录的 `TargetOptimization/2.02.2612042/` 下，并在终端打印完整路径。更新 CLI 或微信开发者工具前，先用当前版本执行 `restore`，逐字节恢复原始 ASAR 并移除状态标识。
+默认处理 `/Applications/wechatwebdevtools.app`。如安装位置不同，传 `--app <应用路径>`。脚本首次切换时，将原始 ASAR 备份到工具用户数据目录的 `TargetOptimization/<工具版本>/` 下，并在终端打印完整路径。更新微信开发者工具前，先用当前版本执行 `restore`，逐字节恢复原始 ASAR。
 
 ## 编译、预览和上传
 
 1. 保留项目配置中的 `es6: true`、`enhance: true`、`disableSWC: true` 和 `swc: false`。界面里的「将 JS 编译成 ES5」仍用于启用 Babel 增强编译，实际目标由补丁传给 Babel。保留项目已有的 TypeScript、Less 等插件。 [微信项目配置文档](https://developers.weixin.qq.com/miniprogram/dev/devtools/projectconfig.html)
 2. 重开微信开发者工具并编译，在模拟器确认首页与相关页面正常渲染。默认路径下的工具已登录、项目窗口已打开时，也可以运行 `wechat-devtools-target compile /absolute/path/to/miniprogram` 来触发内置编译。
-3. 通过「预览」生成二维码，按项目原有流程上传开发版。工具栏显示的是传给 `enable` 的本地最低版本。上传前，在微信管理后台核对线上最低基础库大于或等于它。
+3. 通过「预览」生成二维码，按项目原有流程上传开发版。上传前，在微信管理后台核对线上最低基础库大于或等于工具栏显示的兼容档位。
 
 脚本校验工具版本、原始编译目标和 ASAR 备份，替换三个平台的增强编译目标入口。相同目标复用编译缓存，不同目标分别保存。 [编译补丁](patch-archive.cjs) · [工具栏状态](interface-patch.cjs)
 

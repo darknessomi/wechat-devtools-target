@@ -60,4 +60,6 @@ function describeTargets(targets) {
   return Object.keys(targets).sort().map((name) => `${labels[name] ?? name} ${targets[name]}`).join(' / ');
 }
 
-module.exports = {cacheName, describeTargets, resolveTargets, sameTargets, stockTargets, targetExpression};
+const targetPresets = releases.map(({version}) => version);
+
+module.exports = {cacheName, describeTargets, resolveTargets, sameTargets, stockTargets, targetExpression, targetPresets};

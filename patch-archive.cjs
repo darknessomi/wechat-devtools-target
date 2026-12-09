@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const {describeTargets, sameTargets, stockTargets, targetExpression} = require('./targets.cjs');
 const {prepareInterface, projectHtml, readInterface} = require('./interface-patch.cjs');
 
-const supportedVersion = '2.02.2612042';
+const supportedVersions = ['2.02.2612042', '2.02.2612082'];
 const oldTarget = targetExpression(stockTargets);
 const compilerRoot = 'js/common/miniprogram-builder/';
 const compilerFiles = [
@@ -76,12 +76,12 @@ function readArchive(source) {
   };
 
   const {version} = JSON.parse(getFile(getEntry('package.json')));
-  assert.equal(version, supportedVersion, 'Unsupported WeChat DevTools version');
-  return {data, header, getEntry, getFile};
+  assert.ok(supportedVersions.includes(version), `Unsupported WeChat DevTools version: ${version}`);
+  return {data, header, getEntry, getFile, version};
 }
 
 function getArchiveState(source) {
-  const {getEntry, getFile} = readArchive(source);
+  const {getEntry, getFile, version} = readArchive(source);
   const targets = compilerFiles.map((file) => {
     const code = getFile(getEntry(compilerRoot + file)).toString('utf8');
     const matches = [...code.matchAll(/targets:(\{[a-z][a-z0-9]*:[^{}]+\})/g)];
@@ -93,7 +93,7 @@ function getArchiveState(source) {
   });
   assert.ok(targets.every((value) => sameTargets(value, targets[0])), 'Inconsistent Babel targets across compiler modules');
   const html = getEntry(projectHtml);
-  return {targets: targets[0], ui: html ? readInterface(getFile(html).toString('utf8')) : null};
+  return {version, targets: targets[0], ui: html ? readInterface(getFile(html).toString('utf8')) : null};
 }
 
 function patchArchive(source, destination, targets, ui = null) {
@@ -133,4 +133,4 @@ function patchArchive(source, destination, targets, ui = null) {
   }
 }
 
-module.exports = {getArchiveState, patchArchive, supportedVersion};
+module.exports = {getArchiveState, patchArchive, supportedVersions};
