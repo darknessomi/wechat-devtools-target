@@ -6,18 +6,6 @@
 
 Reduce WeChat Mini Program bundle size by adjusting the built-in Babel targets in WeChat DevTools to match the minimum supported base library version.
 
-## 微信小程序主包太大，怎么瘦身？
-
-上传提示主包超过 2 MB 时，先在微信开发者工具中打开「代码静态依赖分析」，查看体积最大的文件。对较大的代码文件，点开依赖图，看是哪个页面或组件把它带进了主包。不同的体积来源有不同的处理办法。[微信开发者工具操作说明](https://developers.weixin.qq.com/miniprogram/dev/devtools/codeanalyse.html)
-
-| 主包里什么占空间 | 先做什么 |
-| --- | --- |
-| 图片、音频或字体 | 从最大的资源入手压缩。必须随包使用的图标保留在本地，允许联网加载的大图和音频可移到 CDN。 |
-| 某个功能独用的页面、组件或依赖 | 把功能和它独用的文件放进同一分包。例如只有订单详情用到的组件，应在详情页的 JSON 里注册，并移除 `app.json` 中对应的全局引用。 |
-| 首页确实需要的 JavaScript | 对照源码和编译产物。如果体积主要来自某个第三方库，先精简引入的模块。如果增强编译把原本简短的现代语法展开成了大量兼容代码，再核对线上最低基础库，试用本补丁。 |
-
-微信官方列出了分包、资源外置和无用文件清理的具体做法。如果决定试用编译补丁，可以先查出自己项目对应的 Babel 目标，再对照启用前后的主包大小。[微信代码包体积优化指南](https://developers.weixin.qq.com/miniprogram/dev/framework/performance/tips/start_optimizeA.html) · [安装与切换](#安装与切换) · [如何验证瘦身效果](#如何验证瘦身效果)
-
 ## 为什么需要这个补丁
 
 微信公众平台设置的最低基础库版本规定了小程序的运行要求。macOS 微信开发者工具 Nightly `2.02.2612042` 的 Babel 增强编译固定使用 **Chrome 53 / iOS 8**。后台把最低基础库设置为 `3.0.0` 时，工具也会用这组旧目标编译。 [原版编译目标](targets.cjs#L4)
@@ -89,7 +77,7 @@ export { MiniProgramWebSocket as WebSocket };
 
 1. 固定同一份业务代码、依赖、开发者工具版本和压缩设置。在原始编译目标下打包，记录主包和总包各自的 KB 数。
 2. 在微信公众平台核对项目的线上最低基础库，用该版本启用补丁。运行 `wechat-devtools-target status` 确认实际目标，再用相同流程打包，读取同一位置的两项数值。
-3. 用「原主包 KB 数减去新主包 KB 数」计算节省的空间，再除以原主包 KB 数得到降幅。最后在项目仍支持的低版本真机上预览，检查首页能否启动、分包页面能否打开。
+3. 对比两次打包的结果，在项目仍支持的低版本真机上预览，检查首页能否启动、分包页面能否打开。
 
 ## 验证与分发
 
