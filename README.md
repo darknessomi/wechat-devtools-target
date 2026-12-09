@@ -86,3 +86,5 @@ export { MiniProgramWebSocket as WebSocket };
 ## 许可证
 
 本项目采用 [MIT 许可证](LICENSE)。兼容表的来源及许可见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+
+`wechat-devtools-target` 由项目维护者独立开发和维护。名称中的“微信开发者工具”仅用于说明适配对象。请从微信官方渠道获取开发者工具。本项目的 MIT 许可证仅适用于维护者有权许可的代码。微信开发者工具、相关商标及界面素材的权利归各自权利人所有。第三方兼容数据的来源和许可见 `THIRD_PARTY_NOTICES.md`。
