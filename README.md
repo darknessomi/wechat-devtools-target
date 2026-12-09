@@ -2,13 +2,13 @@
 
 如果小程序主包里占空间的是编译后的 JavaScript，`wechat-devtools-target` 可以按线上最低基础库版本调整微信开发者工具内置 Babel 的编译目标，减少为旧引擎生成的代码。编译、预览和上传继续使用微信开发者工具，补丁可以关闭，也可以恢复原始文件。
 
-支持 macOS 微信开发者工具 Nightly `2.02.2612042` 和 `2.02.2612082`。同一小程序的两次历史上传中，主包从 1,949.0 KB 降至 1,670.1 KB，减少 14.3%。[查看打包记录](#一次实际打包结果)
+同一小程序的两次历史上传中，主包从 1,949.0 KB 降至 1,670.1 KB，减少 14.3%。[查看打包记录](#一次实际打包结果)
 
 Reduce WeChat Mini Program bundle size by adjusting the built-in Babel targets in WeChat DevTools to match the minimum supported base library version.
 
 ## 为什么需要这个补丁
 
-微信公众平台设置的最低基础库版本规定了小程序的运行要求。macOS 微信开发者工具 Nightly `2.02.2612042` 的 Babel 增强编译固定使用 **Chrome 53 / iOS 8**。后台把最低基础库设置为 `3.0.0` 时，工具也会用这组旧目标编译。 [原版编译目标](targets.cjs#L4)
+微信公众平台设置的最低基础库版本规定了小程序的运行要求。macOS 微信开发者工具的 Babel 增强编译在已验证的版本中固定使用 **Chrome 53 / iOS 8**。后台把最低基础库设置为 `3.0.0` 时，工具也会用这组旧目标编译。 [原版编译目标](targets.cjs#L4)
 
 为了兼容这些旧引擎，Babel 会降级转换更多现代 JavaScript 语法。转换时生成的辅助函数和包装代码会增加 JavaScript 体积，影响主包和分包大小。 [Babel 编译目标说明](https://babeljs.io/docs/babel-preset-env) · [实际打包结果](#一次实际打包结果)
 
@@ -20,13 +20,15 @@ Reduce WeChat Mini Program bundle size by adjusting the built-in Babel targets i
 
 ## 安装与切换
 
-支持 macOS 微信开发者工具 Nightly **2.02.2612042** 和 **2.02.2612082**，需要 Node.js 22 或以上版本。可从发布页下载 `wechat-devtools-target-0.3.0.tgz`，在下载目录安装。[v0.3.0 安装包](https://github.com/darknessomi/wechat-devtools-target/releases/tag/v0.3.0)
+从 v0.3.1 起，补丁接受版本号大于 `2.02.2608040` 的 macOS 微信开发者工具。安装需要 Node.js 22 或以上版本。[微信开发者工具官方下载](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)
+
+下载 v0.3.1 安装包后，在下载目录运行以下命令。已安装旧版 CLI 的用户也可用同一条命令升级。[下载 v0.3.1 安装包](https://github.com/darknessomi/wechat-devtools-target/releases/download/v0.3.1/wechat-devtools-target-0.3.1.tgz)
 
 ```sh
-npm install -g ./wechat-devtools-target-0.3.0.tgz
+npm install -g ./wechat-devtools-target-0.3.1.tgz
 ```
 
-从源码安装时，先在仓库根目录运行 `npm pack`，再运行上面的安装命令。
+从 v0.3.1 源码安装时，先在仓库根目录运行 `npm pack`，再运行上面的安装命令。
 
 首次通过命令行安装补丁，之后可在工具栏切换。运行 `enable`、`disable` 或 `restore` 前，先用 ⌘Q 退出微信开发者工具。当前账号需能写入应用目录。已启用旧版补丁时，重新运行 `enable` 或 `disable` 即可升级。
 

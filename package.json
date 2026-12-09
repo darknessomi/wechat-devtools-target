@@ -1,6 +1,6 @@
 {
   "name": "wechat-devtools-target",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "license": "MIT",
   "description": "按最低基础库版本切换微信开发者工具内置 Babel 编译目标的本地 CLI",

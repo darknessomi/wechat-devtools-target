@@ -62,4 +62,4 @@ function describeTargets(targets) {
 
 const targetPresets = releases.map(({version}) => version);
 
-module.exports = {cacheName, describeTargets, resolveTargets, sameTargets, stockTargets, targetExpression, targetPresets};
+module.exports = {cacheName, compareVersions, describeTargets, resolveTargets, sameTargets, stockTargets, targetExpression, targetPresets};

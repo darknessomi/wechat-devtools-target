@@ -1,10 +1,11 @@
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
 const fs = require('node:fs');
-const {describeTargets, sameTargets, stockTargets, targetExpression} = require('./targets.cjs');
+const {compareVersions, describeTargets, sameTargets, stockTargets, targetExpression} = require('./targets.cjs');
 const {prepareInterface, projectHtml, readInterface} = require('./interface-patch.cjs');
 
-const supportedVersions = ['2.02.2612042', '2.02.2612082'];
+const versionFloor = '2.02.2608040';
+const versionFloorParts = versionFloor.split('.').map(BigInt);
 const oldTarget = targetExpression(stockTargets);
 const compilerRoot = 'js/common/miniprogram-builder/';
 const compilerFiles = [
@@ -76,7 +77,9 @@ function readArchive(source) {
   };
 
   const {version} = JSON.parse(getFile(getEntry('package.json')));
-  assert.ok(supportedVersions.includes(version), `Unsupported WeChat DevTools version: ${version}`);
+  const supported = typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version)
+    && compareVersions(version.split('.').map(BigInt), versionFloorParts) > 0;
+  assert.ok(supported, `微信开发者工具版本必须大于 ${versionFloor}，当前版本为 ${version}。`);
   return {data, header, getEntry, getFile, version};
 }
 
@@ -133,4 +136,4 @@ function patchArchive(source, destination, targets, ui = null) {
   }
 }
 
-module.exports = {getArchiveState, patchArchive, supportedVersions};
+module.exports = {getArchiveState, patchArchive};

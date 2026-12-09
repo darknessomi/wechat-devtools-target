@@ -5,7 +5,7 @@ const {tmpdir} = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const {getArchiveState, patchArchive, supportedVersions} = require('../patch-archive.cjs');
+const {getArchiveState, patchArchive} = require('../patch-archive.cjs');
 const {prepareInterface, projectHtml, readInterface} = require('../interface-patch.cjs');
 const {cacheName, resolveTargets, sameTargets, stockTargets, targetExpression} = require('../targets.cjs');
 
@@ -121,7 +121,7 @@ function createFixture(archive) {
   ];
   let offset = 0;
   for (const [name, data] of [
-    ['package.json', JSON.stringify({version: supportedVersions.at(-1)})],
+    ['package.json', JSON.stringify({version: '2.02.2608041'})],
     ...paths.map((name) => [name, `({${targetExpression(stockTargets)}});`]),
     ['untouched.txt', 'leave-as-is'],
   ]) {
