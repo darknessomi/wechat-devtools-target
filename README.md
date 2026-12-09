@@ -44,9 +44,10 @@ wechat-devtools-target restore
 
 ## 编译、预览和上传
 
-1. 保留项目配置中的 `es6: true`、`enhance: true`、`disableSWC: true` 和 `swc: false`。界面里的「将 JS 编译成 ES5」仍用于启用 Babel 增强编译，实际目标由补丁传给 Babel。保留项目已有的 TypeScript、Less 等插件。 [微信项目配置文档](https://developers.weixin.qq.com/miniprogram/dev/devtools/projectconfig.html)
-2. 重开微信开发者工具并编译，在模拟器确认首页与相关页面正常渲染。默认路径下的工具已登录、项目窗口已打开时，也可以运行 `wechat-devtools-target compile /absolute/path/to/miniprogram` 来触发内置编译。
-3. 通过「预览」生成二维码，按项目原有流程上传开发版。上传前，在微信管理后台核对线上最低基础库大于或等于工具栏显示的兼容档位。
+补丁在使用 Babel 增强编译时生效。
+
+1. 重开微信开发者工具并编译，在模拟器确认首页与相关页面正常渲染。默认路径下的工具已登录、项目窗口已打开时，也可以运行 `wechat-devtools-target compile /absolute/path/to/miniprogram` 来触发内置编译。
+2. 通过「预览」生成二维码，按项目原有流程上传开发版。上传前，在微信管理后台核对线上最低基础库大于或等于工具栏显示的兼容档位。
 
 脚本校验工具版本、原始编译目标和 ASAR 备份，替换三个平台的增强编译目标入口。相同目标复用编译缓存，不同目标分别保存。 [编译补丁](patch-archive.cjs) · [工具栏状态](interface-patch.cjs)
 
