@@ -53,11 +53,11 @@ function saveOriginal(archive, backup, directory) {
   fs.linkSync(pending, backup);
 }
 
-function parkCompileCache(cache, stateDirectory, previousTargets) {
+function parkCompileCache(cache, stateDirectory, previous) {
   if (!fs.existsSync(cache)) return;
 
   assert.ok(fs.lstatSync(cache).isDirectory(), `编译缓存路径异常：${cache}`);
-  const defaultSlot = path.join(stateDirectory, cacheName(previousTargets));
+  const defaultSlot = path.join(stateDirectory, cacheName(previous.targets, previous.unicodePropertyRegex));
   // A previous interrupted switch can leave both an active and a saved cache.
   const slot = fs.existsSync(defaultSlot)
     ? path.join(fs.mkdtempSync(`${defaultSlot}-`), 'cache')
@@ -67,11 +67,15 @@ function parkCompileCache(cache, stateDirectory, previousTargets) {
 }
 
 function isOriginal(state) {
-  return state.ui === null && sameTargets(state.targets, stockTargets);
+  return state.ui === null && !state.unicodePropertyRegex && sameTargets(state.targets, stockTargets);
+}
+
+function sameCompiler(a, b) {
+  return sameTargets(a.targets, b.targets) && a.unicodePropertyRegex === b.unicodePropertyRegex;
 }
 
 function sameState(a, b) {
-  return sameTargets(a.targets, b.targets) && isDeepStrictEqual(a.ui, b.ui);
+  return sameCompiler(a, b) && isDeepStrictEqual(a.ui, b.ui);
 }
 
 function prepareLauncher(stateDirectory, userDataDirectory) {
@@ -114,7 +118,8 @@ function switchTarget({app, archive, backup, cache, stateDirectory}, previous, n
     assert.ok(fs.lstatSync(backup).isFile(), `备份路径异常：${backup}`);
 
     const expected = previousWasOriginal ? backup : path.join(lock, 'expected.asar');
-    if (!previousWasOriginal) patchArchive(backup, expected, previous.targets, previous.ui);
+    // Reproduce the installed patch exactly, including builds predating the regex fix.
+    if (!previousWasOriginal) patchArchive(backup, expected, previous.targets, previous.ui, previous.unicodePropertyRegex);
     assert.equal(activeChecksum, checksum(expected), '当前 ASAR 与备份对应的工具不一致，已停止切换。');
 
     const stagedDirectory = fs.mkdtempSync(path.join(path.dirname(archive), '.target-optimization-'));
@@ -123,7 +128,7 @@ function switchTarget({app, archive, backup, cache, stateDirectory}, previous, n
       copyWithMetadata(backup, stagedArchive);
       if (!isOriginal(next)) {
         const patched = path.join(lock, 'patched.asar');
-        patchArchive(backup, patched, next.targets, next.ui);
+        patchArchive(backup, patched, next.targets, next.ui, next.unicodePropertyRegex);
         fs.writeFileSync(stagedArchive, fs.readFileSync(patched));
       }
       assert.ok(sameState(getArchiveState(stagedArchive), next));
@@ -131,12 +136,12 @@ function switchTarget({app, archive, backup, cache, stateDirectory}, previous, n
 
       assertAppClosed(app);
       assert.equal(checksum(archive), activeChecksum, '切换期间 ASAR 已变化，已停止切换。');
-      const targetChanged = !sameTargets(previous.targets, next.targets);
-      const parked = targetChanged ? parkCompileCache(cache, stateDirectory, previous.targets) : undefined;
-      const nextCache = path.join(stateDirectory, cacheName(next.targets));
+      const compilerChanged = !sameCompiler(previous, next);
+      const parked = compilerChanged ? parkCompileCache(cache, stateDirectory, previous) : undefined;
+      const nextCache = path.join(stateDirectory, cacheName(next.targets, next.unicodePropertyRegex));
       let restored = false;
       try {
-        if (targetChanged && fs.existsSync(nextCache)) {
+        if (compilerChanged && fs.existsSync(nextCache)) {
           fs.mkdirSync(path.dirname(cache), {recursive: true});
           fs.renameSync(nextCache, cache);
           restored = true;
@@ -162,12 +167,15 @@ function printMapping(mapping) {
   }
 }
 
-function printState({targets, ui}) {
+function printState({targets, ui, unicodePropertyRegex}) {
   const preset = ui?.preset ?? ui?.minimumVersion;
   const active = ui ? typeof preset === 'string' : !sameTargets(targets, stockTargets);
   const mode = active ? '已启用' : '已关闭';
   const details = active && ui ? `兼容档位 ${resolveTargets(preset).matchedVersion}，` : '';
   console.log(`${featureName}：${mode}（${details}${describeTargets(targets)}）`);
+  if (active && !sameTargets(targets, stockTargets)) {
+    console.log(unicodePropertyRegex ? 'Unicode 属性正则：已强制转换' : '旧版补丁未强制转换 Unicode 属性正则，请重新 enable。');
+  }
   if (ui === null && active) console.log('当前使用旧版补丁，重新 enable 后可显示界面状态。');
 }
 
@@ -225,11 +233,12 @@ function main(defaultMinimumVersion) {
     const {launcher, install} = prepareLauncher(stateDirectory, userDataDirectory);
     next = {
       targets: mapping?.targets ?? stockTargets,
+      unicodePropertyRegex: !!mapping && !sameTargets(mapping.targets, stockTargets),
       ui: {preset: mapping?.matchedVersion ?? null, launcher},
     };
     installLauncher = install;
   }
-  if (action === 'restore') next = {targets: stockTargets, ui: null};
+  if (action === 'restore') next = {targets: stockTargets, unicodePropertyRegex: false, ui: null};
   if (!sameState(current, next)) {
     switchTarget({app, archive, backup, cache, stateDirectory}, current, next, installLauncher);
   } else {

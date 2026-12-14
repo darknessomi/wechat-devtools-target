@@ -49,7 +49,13 @@ wechat-devtools-target restore
 1. 重开微信开发者工具并编译，在模拟器确认首页与相关页面正常渲染。默认路径下的工具已登录、项目窗口已打开时，也可以运行 `wechat-devtools-target compile /absolute/path/to/miniprogram` 来触发内置编译。
 2. 通过「预览」生成二维码，按项目原有流程上传开发版。上传前，在微信管理后台核对线上最低基础库大于或等于工具栏显示的兼容档位。
 
-脚本校验工具版本、原始编译目标和 ASAR 备份，替换三个平台的增强编译目标入口。相同目标复用编译缓存，不同目标分别保存。 [编译补丁](patch-archive.cjs) · [工具栏状态](interface-patch.cjs)
+脚本校验工具版本、原始编译目标和 ASAR 备份，更新三个增强编译入口。只有编译目标和 Unicode 属性正则转换设置都相同时才复用缓存。 [编译补丁](patch-archive.cjs) · [工具栏状态](interface-patch.cjs)
+
+## Android 启动时报 Unicode 正则错误
+
+部分 Android 微信逻辑层无法解析 `/[\p{L}\p{N}]/u`。如果启动日志先出现 `Invalid property name in character class`，随后多个模块报未定义，应先检查首条正则错误。即使尚未调用包含该正则的函数，整段脚本也可能在加载时解析失败。
+
+当前源码为优化目标强制启用 [Babel 的 Unicode 属性正则转换](https://babeljs.io/docs/babel-plugin-transform-unicode-property-regex)，仅处理正则字面量。动态传给 `new RegExp()` 的字符串仍需单独处理。使用旧版补丁时，退出开发者工具，在本仓库重新运行 `node ./cli.cjs enable --min-lib-version 3.0.0`（按项目替换版本），再用 `node ./cli.cjs status` 确认已强制转换。重开项目后重新生成预览码，在 Android 真机验证启动。
 
 ## 启动时出现 WebSocket 重复声明
 

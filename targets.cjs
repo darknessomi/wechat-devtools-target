@@ -48,11 +48,11 @@ function sameTargets(a, b) {
   return targetExpression(a) === targetExpression(b);
 }
 
-function cacheName(targets) {
+function cacheName(targets, unicodePropertyRegex = !sameTargets(targets, stockTargets)) {
   if (sameTargets(targets, stockTargets)) return 'compile-cache-disabled';
-  // Preserve the cache created by the original Chrome 86 / iOS 13 switch.
-  if (sameTargets(targets, legacyTargets)) return 'compile-cache-enabled';
-  return `compile-cache-${targetExpression(targets).slice(9, -1).replaceAll(/[:",]/g, '-')}`;
+  // Keep the original slot names for builds that still contain Unicode property escapes.
+  const slot = sameTargets(targets, legacyTargets) ? 'enabled' : targetExpression(targets).slice(9, -1).replaceAll(/[:",]/g, '-');
+  return `compile-cache-${slot}${unicodePropertyRegex ? '-unicode-regex' : ''}`;
 }
 
 function describeTargets(targets) {

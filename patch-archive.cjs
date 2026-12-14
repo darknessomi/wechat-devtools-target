@@ -7,6 +7,9 @@ const {prepareInterface, projectHtml, readInterface} = require('./interface-patc
 const versionFloor = '2.02.2608040';
 const versionFloorParts = versionFloor.split('.').map(BigInt);
 const oldTarget = targetExpression(stockTargets);
+const stockInclude = 'include:["@babel/plugin-transform-computed-properties"]';
+// Android WeChat can reject Unicode property escapes even at modern Chrome targets.
+const compatInclude = 'include:["@babel/plugin-transform-computed-properties","@babel/plugin-transform-unicode-property-regex"]';
 const compilerRoot = 'js/common/miniprogram-builder/';
 const compilerFiles = [
   'build-server/tasks/baseFileCompiler/enhance.js',
@@ -85,25 +88,32 @@ function readArchive(source) {
 
 function getArchiveState(source) {
   const {getEntry, getFile, version} = readArchive(source);
-  const targets = compilerFiles.map((file) => {
+  const compilers = compilerFiles.map((file) => {
     const code = getFile(getEntry(compilerRoot + file)).toString('utf8');
     const matches = [...code.matchAll(/targets:(\{[a-z][a-z0-9]*:[^{}]+\})/g)];
     assert.equal(matches.length, 1, `Unexpected Babel target in ${file}`);
     const [expression, object] = matches[0];
     const parsed = JSON.parse(object.replace(/([a-z][a-z0-9]*):/g, '"$1":'));
     assert.equal(targetExpression(parsed), expression, `Unexpected Babel target in ${file}`);
-    return parsed;
+    return {targets: parsed, unicodePropertyRegex: code.includes(compatInclude)};
   });
-  assert.ok(targets.every((value) => sameTargets(value, targets[0])), 'Inconsistent Babel targets across compiler modules');
+  const [first] = compilers;
+  assert.ok(compilers.every((value) => sameTargets(value.targets, first.targets)), 'Inconsistent Babel targets across compiler modules');
+  assert.ok(compilers.every((value) => value.unicodePropertyRegex === first.unicodePropertyRegex),
+    'Inconsistent Unicode regex transform across compiler modules');
   const html = getEntry(projectHtml);
-  return {version, targets: targets[0], ui: html ? readInterface(getFile(html).toString('utf8')) : null};
+  return {version, ...first, ui: html ? readInterface(getFile(html).toString('utf8')) : null};
 }
 
-function patchArchive(source, destination, targets, ui = null) {
+function patchArchive(source, destination, targets, ui = null, unicodePropertyRegex = !sameTargets(targets, stockTargets)) {
   const {data, header, getEntry, getFile} = readArchive(source);
   const newTarget = targetExpression(targets);
   const edits = compilerFiles.map((relativePath) => [compilerRoot + relativePath, (contents) => {
     assert.equal(contents.split(oldTarget).length, 2, `Unexpected Babel target in ${relativePath}`);
+    if (unicodePropertyRegex) {
+      assert.equal(contents.split(stockInclude).length, 2, `Unexpected Babel include in ${relativePath}`);
+      contents = contents.replace(stockInclude, compatInclude);
+    }
     return contents.replace(oldTarget, newTarget);
   }]);
   if (ui) edits.push(...prepareInterface(ui, describeTargets(targets)));

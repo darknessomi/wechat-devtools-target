@@ -25,10 +25,14 @@ test('拒绝无效的最低基础库版本', () => {
   assert.throws(() => resolveTargets('0.9.0'), /没有适用于/);
 });
 
-test('相同目标复用旧缓存，不同目标隔离缓存', () => {
-  assert.equal(cacheName(resolveTargets('3.0.0').targets), 'compile-cache-enabled');
-  assert.equal(cacheName(resolveTargets('3.1.0').targets), 'compile-cache-enabled');
-  assert.notEqual(cacheName(resolveTargets('3.6.0').targets), 'compile-cache-enabled');
+test('相同编译配置复用缓存，升级正则转换或切换目标后隔离旧缓存', () => {
+  const {targets} = resolveTargets('3.0.0');
+  assert.equal(cacheName(targets, false), 'compile-cache-enabled');
+  assert.notEqual(cacheName(targets), cacheName(targets, false));
+  assert.equal(cacheName(targets), cacheName(resolveTargets('3.1.0').targets));
+  const newer = resolveTargets('3.6.0').targets;
+  assert.notEqual(cacheName(newer), cacheName(targets));
+  assert.notEqual(cacheName(newer), cacheName(newer, false));
   assert.equal(cacheName(stockTargets), 'compile-cache-disabled');
 });
 
@@ -110,7 +114,7 @@ test('原生菜单启动切换进程后调用开发者工具的退出服务', ()
   assert.deepEqual(actions, ['spawn', 'unref', 'quit']);
 });
 
-function createFixture(archive) {
+function createFixture(archive, include = 'include:["@babel/plugin-transform-computed-properties"]') {
   const header = {files: {}};
   const parts = [];
   const root = 'js/common/miniprogram-builder';
@@ -122,7 +126,7 @@ function createFixture(archive) {
   let offset = 0;
   for (const [name, data] of [
     ['package.json', JSON.stringify({version: '2.02.2608041'})],
-    ...paths.map((name) => [name, `({${targetExpression(stockTargets)}});`]),
+    ...paths.map((name, i) => [name, `({${targetExpression(stockTargets)},${i === 1 ? '' : 'modules:!1,'}${include}});`]),
     ['untouched.txt', 'leave-as-is'],
   ]) {
     const names = name.split('/');
@@ -158,4 +162,35 @@ test('只从原始归档生成目标补丁，保留三平台目标和其他文�
   assert.deepEqual(readFileSync(original), before);
   assert.equal(readFileSync(modified).subarray(-11).toString(), 'leave-as-is');
   assert.throws(() => patchArchive(modified, path.join(dir, 'bad.asar'), targets), /Unexpected Babel target/);
+});
+
+test('三个编译入口均保留原插件并强制转换 Unicode 属性正则，旧补丁仍可校验', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'devtools-unicode-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const original = path.join(dir, 'app.asar');
+  const legacy = path.join(dir, 'legacy.asar');
+  const patched = path.join(dir, 'patched.asar');
+  createFixture(original);
+  const {targets} = resolveTargets('3.0.0');
+  patchArchive(original, legacy, targets, null, false);
+  patchArchive(original, patched, targets);
+  assert.equal(getArchiveState(original).unicodePropertyRegex, false);
+  assert.equal(getArchiveState(legacy).unicodePropertyRegex, false);
+  assert.equal(getArchiveState(patched).unicodePropertyRegex, true);
+  const include = 'include:["@babel/plugin-transform-computed-properties","@babel/plugin-transform-unicode-property-regex"]';
+  const data = readFileSync(patched);
+  assert.equal(data.toString().split(include).length - 1, 3);
+  // Simulate a partial patch without changing ASAR offsets.
+  data[data.indexOf(include)] = 0x20;
+  writeFileSync(patched, data);
+  assert.throws(() => getArchiveState(patched), /Inconsistent Unicode/);
+});
+
+test('原版 Babel include 不符合预期时拒绝写出补丁', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'devtools-include-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const original = path.join(dir, 'app.asar');
+  createFixture(original, 'include:[]');
+  assert.throws(() => patchArchive(original, path.join(dir, 'patched.asar'), resolveTargets('3.0.0').targets),
+    /Unexpected Babel include/);
 });
