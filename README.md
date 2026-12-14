@@ -22,10 +22,10 @@ Reduce WeChat Mini Program bundle size by adjusting the built-in Babel targets i
 
 补丁支持版本号大于 `2.02.2608040` 的 macOS 微信开发者工具，需要 Node.js 22 或以上版本。[微信开发者工具官方下载](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)
 
-下载 v0.3.1 安装包后，在下载目录运行以下命令。[下载 v0.3.1 安装包](https://github.com/darknessomi/wechat-devtools-target/releases/download/v0.3.1/wechat-devtools-target-0.3.1.tgz)
+下载 [v0.3.2 安装包](https://github.com/darknessomi/wechat-devtools-target/releases/download/v0.3.2/wechat-devtools-target-0.3.2.tgz) 后，在下载目录运行以下命令。
 
 ```sh
-npm install -g ./wechat-devtools-target-0.3.1.tgz
+npm install -g ./wechat-devtools-target-0.3.2.tgz
 ```
 
 从源码安装时，先在仓库根目录运行 `npm pack`，再运行上面的安装命令。
@@ -55,7 +55,9 @@ wechat-devtools-target restore
 
 部分 Android 微信逻辑层无法解析 `/[\p{L}\p{N}]/u`。如果启动日志先出现 `Invalid property name in character class`，随后多个模块报未定义，应先检查首条正则错误。即使尚未调用包含该正则的函数，整段脚本也可能在加载时解析失败。
 
-当前源码为优化目标强制启用 [Babel 的 Unicode 属性正则转换](https://babeljs.io/docs/babel-plugin-transform-unicode-property-regex)，仅处理正则字面量。动态传给 `new RegExp()` 的字符串仍需单独处理。使用旧版补丁时，退出开发者工具，在本仓库重新运行 `node ./cli.cjs enable --min-lib-version 3.0.0`（按项目替换版本），再用 `node ./cli.cjs status` 确认已强制转换。重开项目后重新生成预览码，在 Android 真机验证启动。
+从 v0.3.2 起，优化目标强制启用 [Babel 的 Unicode 属性正则转换](https://babeljs.io/docs/babel-plugin-transform-unicode-property-regex)，仅处理正则字面量。动态传给 `new RegExp()` 的字符串仍需单独处理。
+
+从旧版升级时，安装新版后退出开发者工具，重新运行 `wechat-devtools-target enable --min-lib-version 3.0.0`（按项目替换版本），再用 `wechat-devtools-target status` 确认已强制转换。重开项目后重新生成预览码，在 Android 真机验证启动。
 
 ## 启动时出现 WebSocket 重复声明
 
