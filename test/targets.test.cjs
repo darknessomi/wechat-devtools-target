@@ -1,13 +1,14 @@
 const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
 const {EventEmitter} = require('node:events');
-const {mkdtempSync, readFileSync, rmSync, writeFileSync} = require('node:fs');
+const {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} = require('node:fs');
 const {tmpdir} = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const {getArchiveState, patchArchive} = require('../patch-archive.cjs');
 const {prepareInterface, projectHtml, readInterface} = require('../interface-patch.cjs');
-const {cacheName, resolveTargets, sameTargets, stockTargets, targetExpression} = require('../targets.cjs');
+const {cacheName, resolveTargets, sameTargets, stockTargets, targetExpression, targetPresets} = require('../targets.cjs');
 
 test('查找最近档位并保留所有目标', () => {
   const target = resolveTargets('3.0.0');
@@ -25,14 +26,17 @@ test('拒绝无效的最低基础库版本', () => {
   assert.throws(() => resolveTargets('0.9.0'), /没有适用于/);
 });
 
-test('相同编译配置复用缓存，升级正则转换或切换目标后隔离旧缓存', () => {
+test('同档位升级隔离两代旧缓存，编译配置相同时才复用', () => {
   const {targets} = resolveTargets('3.0.0');
-  assert.equal(cacheName(targets, false), 'compile-cache-enabled');
-  assert.notEqual(cacheName(targets), cacheName(targets, false));
+  assert.equal(cacheName(targets, 'stock'), 'compile-cache-enabled');
+  assert.equal(cacheName(targets, 'unicode-regex'), 'compile-cache-enabled-unicode-regex');
+  assert.notEqual(cacheName(targets), cacheName(targets, 'unicode-regex'));
   assert.equal(cacheName(targets), cacheName(resolveTargets('3.1.0').targets));
   const newer = resolveTargets('3.6.0').targets;
   assert.notEqual(cacheName(newer), cacheName(targets));
-  assert.notEqual(cacheName(newer), cacheName(newer, false));
+  assert.equal(cacheName(newer, 'unicode-regex'), 'compile-cache-chrome-86-ios-14-unicode-regex');
+  assert.notEqual(cacheName(newer), cacheName(newer, 'unicode-regex'));
+  assert.notEqual(cacheName(newer), cacheName(newer, 'stock'));
   assert.equal(cacheName(stockTargets), 'compile-cache-disabled');
 });
 
@@ -164,26 +168,40 @@ test('只从原始归档生成目标补丁，保留三平台目标和其他文�
   assert.throws(() => patchArchive(modified, path.join(dir, 'bad.asar'), targets), /Unexpected Babel target/);
 });
 
-test('三个编译入口均保留原插件并强制转换 Unicode 属性正则，旧补丁仍可校验', (t) => {
+test('3.6.0 升级可逐字节还原旧插件配置，三个编译入口都采用同一套预览语法限制', (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'devtools-unicode-'));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const original = path.join(dir, 'app.asar');
-  const legacy = path.join(dir, 'legacy.asar');
   const patched = path.join(dir, 'patched.asar');
   createFixture(original);
-  const {targets} = resolveTargets('3.0.0');
-  patchArchive(original, legacy, targets, null, false);
+  const {targets} = resolveTargets('3.6.0');
+  assert.equal(getArchiveState(original).profile, 'stock');
+  for (const profile of ['stock', 'unicode-regex']) {
+    const legacy = path.join(dir, profile + '.asar');
+    const rebuilt = path.join(dir, profile + '-rebuilt.asar');
+    patchArchive(original, legacy, targets, null, profile);
+    const state = getArchiveState(legacy);
+    assert.equal(state.profile, profile);
+    patchArchive(original, rebuilt, state.targets, state.ui, state.profile);
+    assert.deepEqual(readFileSync(rebuilt), readFileSync(legacy));
+  }
   patchArchive(original, patched, targets);
-  assert.equal(getArchiveState(original).unicodePropertyRegex, false);
-  assert.equal(getArchiveState(legacy).unicodePropertyRegex, false);
-  assert.equal(getArchiveState(patched).unicodePropertyRegex, true);
-  const include = 'include:["@babel/plugin-transform-computed-properties","@babel/plugin-transform-unicode-property-regex"]';
+  assert.equal(getArchiveState(patched).profile, 'es2019');
+  const legacyInclude = 'include:["@babel/plugin-transform-computed-properties","@babel/plugin-transform-unicode-property-regex"]';
   const data = readFileSync(patched);
-  assert.equal(data.toString().split(include).length - 1, 3);
-  // Simulate a partial patch without changing ASAR offsets.
-  data[data.indexOf(include)] = 0x20;
+  const includes = data.toString().match(/include:\[[^\]]*\]/g);
+  assert.equal(includes.length, 3);
+  for (const include of includes) {
+    assert.ok(include.startsWith(legacyInclude.slice(0, -1)));
+    for (const name of ['logical-assignment-operators', 'nullish-coalescing-operator', 'optional-chaining',
+      'numeric-separator', 'class-properties', 'private-methods', 'private-property-in-object', 'class-static-block']) {
+      assert.ok(include.includes('@babel/plugin-transform-' + name), name);
+    }
+  }
+  // Simulate one compiler still using the v0.3.2 include without changing ASAR offsets.
+  data.write(legacyInclude.padEnd(includes[0].length), data.indexOf(includes[0]));
   writeFileSync(patched, data);
-  assert.throws(() => getArchiveState(patched), /Inconsistent Unicode/);
+  assert.throws(() => getArchiveState(patched), /Inconsistent Babel transforms/);
 });
 
 test('原版 Babel include 不符合预期时拒绝写出补丁', (t) => {
@@ -193,4 +211,54 @@ test('原版 Babel include 不符合预期时拒绝写出补丁', (t) => {
   createFixture(original, 'include:[]');
   assert.throws(() => patchArchive(original, path.join(dir, 'patched.asar'), resolveTargets('3.0.0').targets),
     /Unexpected Babel include/);
+});
+
+// Run inside DevTools' Electron so the test exercises the installed Babel, not a different npm version.
+async function checkSyntax(configs) {
+  const modules = '/Applications/wechatwebdevtools.app/Contents/Resources/app.asar/node_modules/';
+  const babel = require(modules + '@babel/core');
+  const preset = require(modules + '@babel/preset-env');
+  const acorn = require(modules + 'acorn');
+  const terser = require(modules + 'terser');
+  const source = `
+    class Box {
+      static { this.count = 1_000 }
+      #value = 0
+      #read() { return this.#value }
+      read(other) { return #value in other ? other.#read() : null }
+    }
+    function initialize(route, key, fallback) {
+      route.$viewStack ||= [];
+      route[key()] &&= fallback();
+      route.value ??= route.options?.value ?? 0;
+      return [route, new Box(), /\\p{L}/u.test('x')];
+    }
+  `;
+  for (const {targets, include} of configs) {
+    const {code} = babel.transformSync(source, {
+      presets: [[preset, {targets, include, modules: false}]], babelrc: false, configFile: false,
+    });
+    acorn.parse(code, {ecmaVersion: 2019});
+    acorn.parse((await terser.minify(code)).code, {ecmaVersion: 2019});
+  }
+}
+
+const electron = '/Applications/wechatwebdevtools.app/Contents/MacOS/Electron';
+test('用开发者工具内置 Babel 和 Terser 验证所有档位的示例产物能按 ES2019 解析', {
+  skip: !existsSync(electron) && '未安装 macOS 微信开发者工具',
+}, (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'devtools-syntax-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const original = path.join(dir, 'app.asar');
+  createFixture(original);
+  const configs = targetPresets.map((version) => {
+    const patched = path.join(dir, version + '.asar');
+    const {targets} = resolveTargets(version);
+    patchArchive(original, patched, targets);
+    const [, include] = readFileSync(patched, 'utf8').match(/include:(\[[^\]]*\])/);
+    return {targets, include: JSON.parse(include)};
+  });
+  execFileSync(electron, ['-e', `(${checkSyntax})(${JSON.stringify(configs)})`], {
+    env: {...process.env, ELECTRON_RUN_AS_NODE: '1'}, stdio: 'pipe',
+  });
 });

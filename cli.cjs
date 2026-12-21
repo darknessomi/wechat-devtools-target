@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {isDeepStrictEqual, parseArgs} = require('node:util');
 const {getArchiveState, patchArchive} = require('./patch-archive.cjs');
-const {cacheName, describeTargets, resolveTargets, sameTargets, stockTargets} = require('./targets.cjs');
+const {cacheName, describeTargets, resolveTargets, sameTargets, stockTargets, transformProfile} = require('./targets.cjs');
 
 const featureName = '按 target 优化编译（自定义）';
 const defaultApp = '/Applications/wechatwebdevtools.app';
@@ -57,7 +57,7 @@ function parkCompileCache(cache, stateDirectory, previous) {
   if (!fs.existsSync(cache)) return;
 
   assert.ok(fs.lstatSync(cache).isDirectory(), `编译缓存路径异常：${cache}`);
-  const defaultSlot = path.join(stateDirectory, cacheName(previous.targets, previous.unicodePropertyRegex));
+  const defaultSlot = path.join(stateDirectory, cacheName(previous.targets, previous.profile));
   // A previous interrupted switch can leave both an active and a saved cache.
   const slot = fs.existsSync(defaultSlot)
     ? path.join(fs.mkdtempSync(`${defaultSlot}-`), 'cache')
@@ -67,11 +67,11 @@ function parkCompileCache(cache, stateDirectory, previous) {
 }
 
 function isOriginal(state) {
-  return state.ui === null && !state.unicodePropertyRegex && sameTargets(state.targets, stockTargets);
+  return state.ui === null && state.profile === 'stock' && sameTargets(state.targets, stockTargets);
 }
 
 function sameCompiler(a, b) {
-  return sameTargets(a.targets, b.targets) && a.unicodePropertyRegex === b.unicodePropertyRegex;
+  return sameTargets(a.targets, b.targets) && a.profile === b.profile;
 }
 
 function sameState(a, b) {
@@ -118,8 +118,8 @@ function switchTarget({app, archive, backup, cache, stateDirectory}, previous, n
     assert.ok(fs.lstatSync(backup).isFile(), `备份路径异常：${backup}`);
 
     const expected = previousWasOriginal ? backup : path.join(lock, 'expected.asar');
-    // Reproduce the installed patch exactly, including builds predating the regex fix.
-    if (!previousWasOriginal) patchArchive(backup, expected, previous.targets, previous.ui, previous.unicodePropertyRegex);
+    // Reproduce the installed patch with its original set of forced Babel transforms.
+    if (!previousWasOriginal) patchArchive(backup, expected, previous.targets, previous.ui, previous.profile);
     assert.equal(activeChecksum, checksum(expected), '当前 ASAR 与备份对应的工具不一致，已停止切换。');
 
     const stagedDirectory = fs.mkdtempSync(path.join(path.dirname(archive), '.target-optimization-'));
@@ -128,7 +128,7 @@ function switchTarget({app, archive, backup, cache, stateDirectory}, previous, n
       copyWithMetadata(backup, stagedArchive);
       if (!isOriginal(next)) {
         const patched = path.join(lock, 'patched.asar');
-        patchArchive(backup, patched, next.targets, next.ui, next.unicodePropertyRegex);
+        patchArchive(backup, patched, next.targets, next.ui, next.profile);
         fs.writeFileSync(stagedArchive, fs.readFileSync(patched));
       }
       assert.ok(sameState(getArchiveState(stagedArchive), next));
@@ -138,7 +138,7 @@ function switchTarget({app, archive, backup, cache, stateDirectory}, previous, n
       assert.equal(checksum(archive), activeChecksum, '切换期间 ASAR 已变化，已停止切换。');
       const compilerChanged = !sameCompiler(previous, next);
       const parked = compilerChanged ? parkCompileCache(cache, stateDirectory, previous) : undefined;
-      const nextCache = path.join(stateDirectory, cacheName(next.targets, next.unicodePropertyRegex));
+      const nextCache = path.join(stateDirectory, cacheName(next.targets, next.profile));
       let restored = false;
       try {
         if (compilerChanged && fs.existsSync(nextCache)) {
@@ -167,14 +167,15 @@ function printMapping(mapping) {
   }
 }
 
-function printState({targets, ui, unicodePropertyRegex}) {
+function printState({targets, ui, profile}) {
   const preset = ui?.preset ?? ui?.minimumVersion;
   const active = ui ? typeof preset === 'string' : !sameTargets(targets, stockTargets);
   const mode = active ? '已启用' : '已关闭';
   const details = active && ui ? `兼容档位 ${resolveTargets(preset).matchedVersion}，` : '';
   console.log(`${featureName}：${mode}（${details}${describeTargets(targets)}）`);
   if (active && !sameTargets(targets, stockTargets)) {
-    console.log(unicodePropertyRegex ? 'Unicode 属性正则：已强制转换' : '旧版补丁未强制转换 Unicode 属性正则，请重新 enable。');
+    console.log(profile === 'stock' ? 'Unicode 属性正则：未强制转换' : 'Unicode 属性正则：已强制转换');
+    console.log(profile === 'es2019' ? '预览语法兼容：ES2019' : '旧版补丁未限制预览语法，请重新 enable。');
   }
   if (ui === null && active) console.log('当前使用旧版补丁，重新 enable 后可显示界面状态。');
 }
@@ -231,14 +232,15 @@ function main(defaultMinimumVersion) {
   let installLauncher;
   if (action === 'enable' || action === 'disable') {
     const {launcher, install} = prepareLauncher(stateDirectory, userDataDirectory);
+    const targets = mapping?.targets ?? stockTargets;
     next = {
-      targets: mapping?.targets ?? stockTargets,
-      unicodePropertyRegex: !!mapping && !sameTargets(mapping.targets, stockTargets),
+      targets,
+      profile: transformProfile(targets),
       ui: {preset: mapping?.matchedVersion ?? null, launcher},
     };
     installLauncher = install;
   }
-  if (action === 'restore') next = {targets: stockTargets, unicodePropertyRegex: false, ui: null};
+  if (action === 'restore') next = {targets: stockTargets, profile: 'stock', ui: null};
   if (!sameState(current, next)) {
     switchTarget({app, archive, backup, cache, stateDirectory}, current, next, installLauncher);
   } else {

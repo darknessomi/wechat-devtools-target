@@ -48,11 +48,15 @@ function sameTargets(a, b) {
   return targetExpression(a) === targetExpression(b);
 }
 
-function cacheName(targets, unicodePropertyRegex = !sameTargets(targets, stockTargets)) {
+function transformProfile(targets) {
+  return sameTargets(targets, stockTargets) ? 'stock' : 'es2019';
+}
+
+function cacheName(targets, profile = transformProfile(targets)) {
   if (sameTargets(targets, stockTargets)) return 'compile-cache-disabled';
-  // Keep the original slot names for builds that still contain Unicode property escapes.
+  // Preserve both legacy slots (no suffix and -unicode-regex) when upgrading.
   const slot = sameTargets(targets, legacyTargets) ? 'enabled' : targetExpression(targets).slice(9, -1).replaceAll(/[:",]/g, '-');
-  return `compile-cache-${slot}${unicodePropertyRegex ? '-unicode-regex' : ''}`;
+  return `compile-cache-${slot}${profile === 'stock' ? '' : '-' + profile}`;
 }
 
 function describeTargets(targets) {
@@ -62,4 +66,7 @@ function describeTargets(targets) {
 
 const targetPresets = releases.map(({version}) => version);
 
-module.exports = {cacheName, compareVersions, describeTargets, resolveTargets, sameTargets, stockTargets, targetExpression, targetPresets};
+module.exports = {
+  cacheName, compareVersions, describeTargets, resolveTargets, sameTargets, stockTargets,
+  targetExpression, targetPresets, transformProfile,
+};

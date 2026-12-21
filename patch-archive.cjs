@@ -1,15 +1,37 @@
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
 const fs = require('node:fs');
-const {compareVersions, describeTargets, sameTargets, stockTargets, targetExpression} = require('./targets.cjs');
+const {compareVersions, describeTargets, sameTargets, stockTargets, targetExpression, transformProfile} = require('./targets.cjs');
 const {prepareInterface, projectHtml, readInterface} = require('./interface-patch.cjs');
 
 const versionFloor = '2.02.2608040';
 const versionFloorParts = versionFloor.split('.').map(BigInt);
 const oldTarget = targetExpression(stockTargets);
-const stockInclude = 'include:["@babel/plugin-transform-computed-properties"]';
+const stockPlugins = ['computed-properties'];
 // Android WeChat can reject Unicode property escapes even at modern Chrome targets.
-const compatInclude = 'include:["@babel/plugin-transform-computed-properties","@babel/plugin-transform-unicode-property-regex"]';
+const regexPlugins = [...stockPlugins, 'unicode-property-regex'];
+// The preview service parses the bundle independently of the target devices.
+// Force preset-env's post-ES2019 syntax transforms even when all devices support them.
+const includes = {
+  stock: babelInclude(stockPlugins),
+  'unicode-regex': babelInclude(regexPlugins),
+  es2019: babelInclude([
+    ...regexPlugins,
+    // ES2020
+    'optional-chaining', 'nullish-coalescing-operator', 'export-namespace-from',
+    // ES2021
+    'logical-assignment-operators', 'numeric-separator',
+    // ES2022
+    'class-properties', 'private-methods', 'private-property-in-object', 'class-static-block',
+    // ES2024
+    'unicode-sets-regex',
+  ]),
+};
+
+function babelInclude(plugins) {
+  return 'include:' + JSON.stringify(plugins.map((name) => '@babel/plugin-transform-' + name));
+}
+
 const compilerRoot = 'js/common/miniprogram-builder/';
 const compilerFiles = [
   'build-server/tasks/baseFileCompiler/enhance.js',
@@ -95,26 +117,26 @@ function getArchiveState(source) {
     const [expression, object] = matches[0];
     const parsed = JSON.parse(object.replace(/([a-z][a-z0-9]*):/g, '"$1":'));
     assert.equal(targetExpression(parsed), expression, `Unexpected Babel target in ${file}`);
-    return {targets: parsed, unicodePropertyRegex: code.includes(compatInclude)};
+    const profiles = Object.keys(includes).filter((key) => code.includes(includes[key]));
+    assert.equal(profiles.length, 1, `Unexpected Babel include in ${file}`);
+    return {targets: parsed, profile: profiles[0]};
   });
   const [first] = compilers;
   assert.ok(compilers.every((value) => sameTargets(value.targets, first.targets)), 'Inconsistent Babel targets across compiler modules');
-  assert.ok(compilers.every((value) => value.unicodePropertyRegex === first.unicodePropertyRegex),
-    'Inconsistent Unicode regex transform across compiler modules');
+  assert.ok(compilers.every((value) => value.profile === first.profile),
+    'Inconsistent Babel transforms across compiler modules');
   const html = getEntry(projectHtml);
   return {version, ...first, ui: html ? readInterface(getFile(html).toString('utf8')) : null};
 }
 
-function patchArchive(source, destination, targets, ui = null, unicodePropertyRegex = !sameTargets(targets, stockTargets)) {
+function patchArchive(source, destination, targets, ui = null, profile = transformProfile(targets)) {
   const {data, header, getEntry, getFile} = readArchive(source);
   const newTarget = targetExpression(targets);
+  assert.ok(Object.hasOwn(includes, profile), 'Unknown Babel transform profile');
   const edits = compilerFiles.map((relativePath) => [compilerRoot + relativePath, (contents) => {
     assert.equal(contents.split(oldTarget).length, 2, `Unexpected Babel target in ${relativePath}`);
-    if (unicodePropertyRegex) {
-      assert.equal(contents.split(stockInclude).length, 2, `Unexpected Babel include in ${relativePath}`);
-      contents = contents.replace(stockInclude, compatInclude);
-    }
-    return contents.replace(oldTarget, newTarget);
+    assert.equal(contents.split(includes.stock).length, 2, `Unexpected Babel include in ${relativePath}`);
+    return contents.replace(includes.stock, includes[profile]).replace(oldTarget, newTarget);
   }]);
   if (ui) edits.push(...prepareInterface(ui, describeTargets(targets)));
 
